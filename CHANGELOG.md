@@ -2,6 +2,14 @@
 
 # Changelog
 
+## [0.3.3] - 2026-12-20
+
+### 打包
+
+- 部署包内置 `wist-pki` 预编译件：`bin/<triple>/wist-pki`（`v0.2.1`，
+  `x86_64-unknown-linux-musl` / `aarch64-unknown-linux-musl` / `aarch64-apple-darwin`），
+  现场接入 wist-cred 时无需在部署机装 Rust / `cargo install`。
+
 ## [0.3.2] - 2026-11-11
 
 ### 修正（容器监听不跟着环境变量走）

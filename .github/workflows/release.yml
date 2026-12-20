@@ -8,7 +8,8 @@ permissions:
   contents: read
 
 # 结构对齐 `wist-center-stack` 的 release.yml（可发布性检查 + 打部署包 + 可选 COS）。
-# 与它的差异：本仓没有 `tools/stackcheck`，所以没有「预编译件按 triple 追加进包」那两步。
+# 本仓没有 `tools/stackcheck`；但接入 wist-cred 需要 `wist-pki`，随包发三平台预编译件
+# 到 `bin/<triple>/wist-pki`，现场无需装 Rust。
 jobs:
   # 栈本身不含二进制：镜像由 wist-ingest-ctrl / wist-ingest-web 各自的流水线推送，
   # 数据面直接用上游 warp-parse 镜像。这里只做可发布性检查。
@@ -41,6 +42,23 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # `wist-pki` 预编译件按 triple 打进同一个包（接入 wist-cred 的脚本在 `bin/<triple>/wist-pki` 查找）。
+      - name: Stage wist-pki binaries
+        env:
+          WIST_PKI_VERSION: "0.2.1"
+        run: |
+          set -eu
+          rm -rf stage
+          for triple in x86_64-unknown-linux-musl aarch64-unknown-linux-musl aarch64-apple-darwin; do
+            mkdir -p "stage/bin/${triple}"
+            curl -fsSL "https://github.com/dayu-sec/wist-pki/releases/download/v${WIST_PKI_VERSION}/wist-pki-v${WIST_PKI_VERSION}-${triple}.tar.gz" \
+              | tar -xz -C "stage/bin/${triple}"
+            chmod 755 "stage/bin/${triple}/wist-pki"
+          done
+          count=$(ls -1 stage/bin | wc -l | tr -d ' ')
+          [ "${count}" -ge 3 ] || { echo "::error::wist-pki 只准备出 ${count} 个平台"; exit 1; }
+          find stage -type f -exec ls -lh {} \;
+
       - name: Build tarball
         run: |
           set -eu
@@ -50,9 +68,12 @@ jobs:
           git archive \
             --format=tar \
             HEAD -- . ':(exclude).github' > "${bundle}.tar"
+          tar -rf "${bundle}.tar" -C stage bin
           gzip -9 "${bundle}.tar"
           echo "包内关键文件："
           tar -tzf "${bundle}.tar.gz" | grep -E "sys/.*vars\.yml|sys/sys_model\.yml|sys/docker-compose\.yml"
+          echo "包内 wist-pki："
+          tar -tzf "${bundle}.tar.gz" | grep -E '^bin/.*/wist-pki$'
           ls -lh "${bundle}.tar.gz"
 
       - uses: actions/upload-artifact@v7
